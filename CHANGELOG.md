@@ -4,6 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-11
+
+OpenCode Go usage from its API key, a usage atom that asks less often, AeroSpace's focus-follows-mouse paused on a full-screen Space,
+and the panchang package to add if you want it.
+
 ### Added
 - OpenCode Go usage can read OpenCode's own Go API key (`usage.opencode: true`, installer `--opencode`) and ask opencode.ai's Go usage
   endpoint. It is the installer's default source: unlike the browser session, the key does not expire. The browser cookie source stays,
