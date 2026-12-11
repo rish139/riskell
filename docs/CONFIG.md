@@ -22,11 +22,15 @@ Inside `usage`:
 |---|---|
 | `claude` | `true` turns on the usage atom from Claude Code's local session logs: token counts only, no credentials, no network. |
 | `claudeLimits` | Opt-in, only with `claude`. `true` also shows your plan's real limits: riskell reads the Claude Code login token from the login keychain and asks Anthropic's usage endpoint. This is unofficial. Anthropic's terms do not allow using that token in other tools, so the account could be restricted. |
-| `opencode` | Opt-in: `{ "workspace": "wrk_…", "profiles": "~/Library/Application Support/zen/Profiles" }` shows OpenCode Go usage. riskell reads the opencode.ai session cookie from a browser profile in the `profiles` folder (Zen by default) and calls opencode.ai's console. The workspace id must be `wrk_` followed by 6 to 64 letters or digits; an empty id turns it off. |
+| `opencode` | Opt-in: OpenCode Go usage, from one of two sources. `true` reads the Go API key OpenCode keeps in `~/.local/share/opencode/auth.json` (the `opencode-go` entry, written by `opencode auth login`) and asks opencode.ai's Go usage endpoint; nothing else in that file is read. If you would rather not let riskell read the key, `{ "workspace": "wrk_…", "profiles": "~/Library/Application Support/zen/Profiles" }` reads the opencode.ai session cookie from a browser profile in the `profiles` folder (Zen by default) and calls opencode.ai's console; that session expires, and then the card asks you to sign in again. The workspace id must be `wrk_` followed by 6 to 64 letters or digits; an empty id turns it off. |
 | `fiveHourTokens`, `sevenDayTokens` | Optional numbers: the limits the gauges are measured against, which make the atom show a real percentage. Without them it shows the tokens used (the running 5-hour session and the last 7 days), because the logs hold counts, not your plan's limits. |
 
 Hand-editing `claudeLimits` or `opencode` is the same consent as the installer's question: the installer writes these keys only after you
 say yes.
+
+Each source is asked at most every 5 minutes, and only while the atom is on a showing bar; hiding and showing the bar asks nothing new. A
+reading is dimmed once it is 15 minutes old and no longer shown after a day. When a request gives nothing, the card says why in one line
+(not signed in, refused, asked too often with the time of the next try, or no answer). A "too often" answer is waited out as the service asks.
 
 ## `spacing`
 

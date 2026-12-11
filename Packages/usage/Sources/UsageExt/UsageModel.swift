@@ -44,6 +44,32 @@ struct OCUse: Equatable, Codable {
     var rep: Int { month?.pct ?? 0 }
 }
 
+/// How old a reading may get. Providers are asked every `poll` seconds at most; a reading is dimmed once it is older than `dim` (two
+/// requests in a row have failed) and is no longer shown once it is older than `drop`.
+enum UsageAge {
+    static let poll = 300.0
+    static let dim = 15 * 60.0
+    static let drop = 24 * 3600.0
+}
+
+/// Why a provider has no fresh reading. The card says it in one line; nothing about the credential or the response is kept.
+enum UsageProblem: Equatable {
+    case noCredential              // nothing to sign in with: no login, no key, no browser session
+    case rejected                  // the service refused the credential (401 or 403)
+    case limited(until: Double)    // asked too often (429); the next request waits until then (epoch seconds)
+    case failed                    // no network, or an answer that could not be read
+
+    /// The problem an HTTP status names, nil for 200. A 429 without a usable `Retry-After` waits three polls.
+    static func from(status: Int?, retryAfter: Double?, now: Double = Date().timeIntervalSince1970) -> UsageProblem? {
+        switch status {
+        case 200: return nil
+        case 401, 403: return .rejected
+        case 429: return .limited(until: now + max(UsageAge.poll, min(retryAfter ?? 3 * UsageAge.poll, 6 * 3600)))
+        default: return .failed
+        }
+    }
+}
+
 /// Dates in the providers' JSON: ISO 8601, with or without fractional seconds.
 enum UsageDate {
     private static let iso: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f }()

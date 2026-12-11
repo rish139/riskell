@@ -4,7 +4,46 @@
 import Foundation
 import SQLite3
 
-/// OpenCode Go usage from the console's own status page, read with the browser session cookie. Opt-in: `usage.opencode`.
+/// OpenCode Go usage, opt-in with `usage.opencode`, from one of two sources (`OpenCodeSource`): the Go API's usage endpoint with the
+/// API key OpenCode keeps in its auth.json (`OpenCodeUsage`), or the console's status page with the browser session cookie (`OpenCodeStatus`).
+
+/// The Go API's usage endpoint, asked with the OpenCode Go API key: the three meters as percentages, no dollars.
+enum OpenCodeUsage {
+    static let url = URL(string: "https://opencode.ai/zen/go/v1/usage")!
+
+    /// The reading from the endpoint's JSON: `usage.rolling`, `usage.weekly` and `usage.monthly`, each a `percent` and a `resetsAt`.
+    /// nil when a meter is missing or its percent is not a number.
+    static func parse(_ json: [String: Any], now: Double) -> OCUse? {
+        guard let u = json["usage"] as? [String: Any] else { return nil }
+        func win(_ key: String) -> UsageWin? {
+            guard let o = u[key] as? [String: Any], let p = (o["percent"] as? NSNumber)?.doubleValue, p.isFinite else { return nil }
+            return UsageWin(pct: Int(min(max(p.rounded(), 0), 100_000)), resets: UsageDate.epoch(o["resetsAt"]), limitSet: true)
+        }
+        guard let r = win("rolling"), let w = win("weekly"), let m = win("monthly") else { return nil }
+        return OCUse(roll: r, week: w, month: m, fetched: now, stale: false)
+    }
+}
+
+/// The OpenCode Go API key, from the auth.json OpenCode writes on `opencode auth login` (under `$XDG_DATA_HOME`, by default
+/// ~/.local/share/opencode). Only the `opencode-go` entry is read; nothing else in the file is kept.
+enum OpenCodeKey {
+    static func authPath(environment: [String: String] = ProcessInfo.processInfo.environment, home: String = NSHomeDirectory()) -> String {
+        let xdg = environment["XDG_DATA_HOME"].flatMap { $0.hasPrefix("/") ? $0 : nil }
+        return (xdg ?? home + "/.local/share") + "/opencode/auth.json"
+    }
+
+    /// The `key` of the `opencode-go` entry when it is an API key; nil when absent or empty.
+    static func key(fromAuthJSON data: Data) -> String? {
+        guard let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let e = j["opencode-go"] as? [String: Any], (e["type"] as? String) == "api",
+              let k = e["key"] as? String, !k.isEmpty else { return nil }
+        return k
+    }
+
+    static func read() -> String? { (try? Data(contentsOf: URL(fileURLWithPath: authPath()))).flatMap(key(fromAuthJSON:)) }
+}
+
+/// OpenCode Go usage from the console's own status page, read with the browser session cookie.
 enum OpenCodeStatus {
     /// The reading from the status JSON: the three meters, in the console's own rounding (integer, half up, of 100 * used / limit;
     /// dollars are micro-cents / 1e8). nil for a product that is not a Go plan, or when a meter is missing or not a number.
@@ -70,23 +109,36 @@ enum BrowserCookie {
     }
 }
 
-/// Fetches the Go status with the session cookie. Every failure gives nil, with nothing about the cookie or the response kept or shown.
+/// Asks the source that is configured. Every failure is only named (`UsageProblem`), with nothing about the key, the cookie or the response
+/// kept or shown.
 enum OpenCodeClient {
-    static let url = URL(string: "https://opencode.ai/console/api/go/status")!
+    static let statusURL = URL(string: "https://opencode.ai/console/api/go/status")!
 
-    /// Calls `done` on a background thread with the reading, or nil.
-    static func fetch(_ s: OpenCodeSettings, done: @escaping (OCUse?) -> Void) {
+    /// Calls `done` on a background thread with the reading, or with why there is none.
+    static func fetch(_ source: OpenCodeSource, done: @escaping (OCUse?, UsageProblem?) -> Void) {
         DispatchQueue.global(qos: .utility).async {
-            guard let session = BrowserCookie.value(named: "__Host-console_session", profiles: s.profiles) else { done(nil); return }
-            var req = URLRequest(url: url)
-            req.setValue("__Host-console_session=\(session)", forHTTPHeaderField: "Cookie")
-            req.setValue(s.workspace, forHTTPHeaderField: "x-org-id")
+            var req: URLRequest
+            let parse: ([String: Any], Double) -> OCUse?
+            switch source {
+            case .key:
+                guard let key = OpenCodeKey.read() else { done(nil, .noCredential); return }
+                req = URLRequest(url: OpenCodeUsage.url)
+                req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+                parse = OpenCodeUsage.parse
+            case .browser(let workspace, let profiles):
+                guard let session = BrowserCookie.value(named: "__Host-console_session", profiles: profiles) else { done(nil, .noCredential); return }
+                req = URLRequest(url: statusURL)
+                req.setValue("__Host-console_session=\(session)", forHTTPHeaderField: "Cookie")
+                req.setValue(workspace, forHTTPHeaderField: "x-org-id")
+                req.setValue("Mozilla/5.0 (Macintosh) riskell", forHTTPHeaderField: "User-Agent")
+                parse = OpenCodeStatus.parse
+            }
             req.setValue("application/json", forHTTPHeaderField: "Accept")
-            req.setValue("Mozilla/5.0 (Macintosh) riskell", forHTTPHeaderField: "User-Agent")
-            UsageHTTP.get(req, timeout: 15) { status, data in
-                guard status == 200, let data, let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-                      let r = OpenCodeStatus.parse(j, now: Date().timeIntervalSince1970) else { done(nil); return }
-                done(r)
+            UsageHTTP.get(req, timeout: 15) { status, data, retryAfter in
+                if let p = UsageProblem.from(status: status, retryAfter: retryAfter) { done(nil, p); return }
+                guard let data, let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                      let r = parse(j, Date().timeIntervalSince1970) else { done(nil, .failed); return }
+                done(r, nil)
             }
         }
     }

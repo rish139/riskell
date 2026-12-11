@@ -25,7 +25,7 @@ extension App {
         var parts: [String] = []
         if c.claude && !c.claudeLimits { parts.append("Claude, local logs") }
         if c.claudeLimits { parts.append("Claude: reads the keychain") }
-        if c.opencodeOn { parts.append("OpenCode: reads a browser cookie") }
+        if c.opencodeOn { parts.append(c.opencodeCookie ? "OpenCode: reads a browser cookie" : "OpenCode: reads its API key") }
         return parts.isEmpty ? "off" : parts.joined(separator: "; ")
     }
 

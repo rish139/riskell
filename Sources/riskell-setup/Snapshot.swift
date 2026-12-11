@@ -5,7 +5,7 @@ import RiskellTTY
 enum Snapshots {
     static let names = [
         "welcome", "welcome-blocked", "wm", "bars", "theme", "weather", "weather-results", "weather-offline",
-        "usage", "usage-consent", "gestures", "scale", "review", "diff", "install-early", "install-mid", "install-late",
+        "usage", "usage-cookie", "usage-consent", "gestures", "scale", "review", "diff", "install-early", "install-mid", "install-late",
         "install-failed", "finish", "bars-minimal", "bars-full", "theme-light",
     ]
     static let sizes = [(100, 32), (80, 24), (60, 20)]
@@ -27,7 +27,7 @@ enum Snapshots {
         app.c.weather = Place(name: "Hamburg", region: "Hamburg, Germany", lat: 53.55, lon: 10.00)
         let stage: [String: Stage] = [
             "wm": .wm, "bars": .bars, "theme": .theme, "weather": .weather, "weather-results": .weather,
-            "weather-offline": .weather, "usage": .usage, "usage-consent": .usage, "gestures": .gestures, "scale": .scale,
+            "weather-offline": .weather, "usage": .usage, "usage-cookie": .usage, "usage-consent": .usage, "gestures": .gestures, "scale": .scale,
             "review": .review, "diff": .diff, "install-early": .install, "install-mid": .install,
             "install-late": .install, "install-failed": .install, "finish": .finish,
         ]
@@ -71,8 +71,13 @@ enum Snapshots {
         case "usage":
             app.c.claude = true
             app.c.opencodeOn = true
-            app.c.workspace = "wrk_01KQXAMPLEWORKSPACE"
             app.cursor = 2
+        case "usage-cookie":
+            app.c.claude = true
+            app.c.opencodeOn = true
+            app.c.opencodeCookie = true
+            app.c.workspace = "wrk_01KQXAMPLEWORKSPACE"
+            app.cursor = 3
         case "usage-consent":
             app.c.claude = true
             app.consent = .limits

@@ -76,11 +76,15 @@ extension App {
         out += tty.option("Claude plan limits", detail: "reads the keychain token; unofficial, asks first",
                           selected: c.claudeLimits, focused: cursor == 1,
                           tag: c.claude ? (c.claudeLimits ? "on" : "off") : "needs Claude usage")
-        out += tty.option("OpenCode Go usage", detail: "reads an opencode.ai browser cookie; asks first",
+        out += tty.option("OpenCode Go usage", detail: "reads OpenCode's Go API key or a browser cookie; asks first",
                           selected: c.opencodeOn, focused: cursor == 2, tag: c.opencodeOn ? "on" : "off")
         if c.opencodeOn {
-            out.append(tty.field("workspace", value: maskedWorkspace(), focused: cursor == 3, placeholder: "wrk_…"))
-            out.append(tty.field("profiles", value: c.profiles, focused: cursor == 4))
+            out.append(tty.field("source", value: c.opencodeCookie ? "browser cookie · space: API key" : "API key · space: browser cookie",
+                                 focused: cursor == 3, caret: false))
+        }
+        if c.opencodeOn && c.opencodeCookie {
+            out.append(tty.field("workspace", value: maskedWorkspace(), focused: cursor == 4, placeholder: "wrk_…"))
+            out.append(tty.field("profiles", value: c.profiles, focused: cursor == 5))
         }
         return out
     }
@@ -96,9 +100,10 @@ extension App {
                 + "other tools, so your account could be restricted."
         case .opencode:
             title = "OpenCode Go usage"
-            text = "riskell reads the opencode.ai session cookie from the browser profile folder (Zen by default) and sends it to "
-                + "opencode.ai's console, to read your workspace's usage. Nothing else is read or sent. The console is not a published "
-                + "API, so this can stop working when the site changes."
+            text = "riskell reads OpenCode's Go API key from its auth.json (~/.local/share/opencode) and sends it only to opencode.ai, "
+                + "to read your Go usage. If you would rather not share the key, switch the source to the browser cookie on the next "
+                + "row: riskell then reads the opencode.ai session cookie from a browser profile folder (Zen by default) instead. "
+                + "Nothing else is read or sent. Neither is a published API, so this can stop working when OpenCode changes it."
         }
         var out = section(tty, title)
         out += tty.paragraph(text)

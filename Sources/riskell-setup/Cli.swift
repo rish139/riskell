@@ -23,6 +23,7 @@ struct Options: Equatable {
     var aerospaceGaps: String?
     var claude = false
     var claudeLimits = false
+    var opencode = false
     var opencodeWorkspace: String?
     var opencodeProfiles: String?
     var scale: String?
@@ -67,6 +68,7 @@ struct Options: Equatable {
             case "--no-path": o.noPath = true
             case "--claude": o.claude = true
             case "--claude-limits": o.claude = true; o.claudeLimits = true
+            case "--opencode": o.opencode = true
             case "--opencode-workspace": o.opencodeWorkspace = value(a)
             case "--opencode-profiles": o.opencodeProfiles = value(a)
             case "--replace-layout": o.replaceLayout = true
@@ -134,7 +136,8 @@ struct Options: Equatable {
                 ("--gestures", "riskell or system: who owns the three and four-finger gestures"),
                 ("--claude", "Claude Code usage on, from its local logs: no credentials, no network"),
                 ("--claude-limits", "also the real plan limits: reads the keychain login token and asks Anthropic (unofficial, may breach its terms); implies --claude, and this flag is the consent"),
-                ("--opencode-workspace", "wrk_...: OpenCode Go usage, which reads an opencode.ai browser cookie; this flag is the consent"),
+                ("--opencode", "OpenCode Go usage from its API key in OpenCode's auth.json; this flag is the consent"),
+                ("--opencode-workspace", "wrk_...: OpenCode Go usage from an opencode.ai browser cookie instead of the key; this flag is the consent"),
                 ("--opencode-profiles", "DIR: the browser profiles folder for OpenCode (default: Zen's)"),
                 ("--scale", "N or auto: a number from 0.5 to 2.0"),
                 ("--replace-layout", "replace an existing layout.json"),

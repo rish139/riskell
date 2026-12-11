@@ -1,0 +1,32 @@
+
+  usage ────────────────────────────────────────────────────────────────
+     ● Claude Code usage  on
+       from its local logs; no credentials, no network
+     ○ Claude plan limits  off
+       reads the keychain token; unofficial, asks first
+     ● OpenCode Go usage  on
+       reads OpenCode's Go API key or a browser cookie; asks first
+  source     › browser cookie · space: API key
+  workspace  › wrk_...................
+  profiles   › ~/Library/Application Support/zen/Profiles
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  up/down move   ·   space toggle   ·   enter continue   ·   esc back

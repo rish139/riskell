@@ -15,31 +15,38 @@ final class UsageState: ObservableObject {
     static let shared = UsageState()
     @Published private(set) var claude: ClaudeUse? = nil
     @Published private(set) var opencode: OCUse? = nil
+    /// Why the last request of each provider gave no reading; nil after a good one.
+    @Published private(set) var claudeProblem: UsageProblem? = nil
+    @Published private(set) var opencodeProblem: UsageProblem? = nil
     func set(claude u: ClaudeUse?) { if u != claude { claude = u } }
     func set(opencode u: OCUse?) { if u != opencode { opencode = u } }
+    func set(claudeProblem p: UsageProblem?) { if p != claudeProblem { claudeProblem = p } }
+    func set(opencodeProblem p: UsageProblem?) { if p != opencodeProblem { opencodeProblem = p } }
 }
 
-/// The OpenCode Go provider, once its settings are valid: the workspace id and the existing profiles folder (inside the home folder).
-struct OpenCodeSettings: Equatable {
-    let workspace: String
-    let profiles: String
+/// Where OpenCode Go usage comes from: the API key OpenCode keeps (`usage.opencode: true`), or the browser session for a workspace
+/// (`usage.opencode: { "workspace": …, "profiles": … }`), for whoever would rather not let riskell read the key.
+enum OpenCodeSource: Equatable {
+    case key
+    case browser(workspace: String, profiles: String)
 }
 
 /// riskell's `usage` section of config.json, read live from the host config. Three providers, each switched on by its own key:
-/// `claude` (the local logs), `claudeLimits` (the account's real limits; needs `claude`), and `opencode` (an object with `workspace`
-/// and `profiles`). A provider that is off does nothing: no process, no file read, no request.
+/// `claude` (the local logs), `claudeLimits` (the account's real limits; needs `claude`), and `opencode` (`true` for the API key, or an
+/// object with `workspace` and `profiles` for the browser session). A provider that is off does nothing: no process, no file read, no request.
 enum UsageConfig {
     static let defaultProfiles = "~/Library/Application Support/zen/Profiles"
 
     static func claudeOn(_ c: HostConfig = .shared) -> Bool { c.bool("usage.claude") ?? false }
     static func claudeLimitsOn(_ c: HostConfig = .shared) -> Bool { claudeOn(c) && (c.bool("usage.claudeLimits") ?? false) }
 
-    /// The OpenCode settings when the provider is on, otherwise nil. The workspace is checked first, so with no valid workspace the
-    /// profiles folder is not touched at all.
-    static func opencode(_ c: HostConfig = .shared) -> OpenCodeSettings? {
+    /// The OpenCode source when the provider is on, otherwise nil. For the browser session the workspace is checked first, so with no
+    /// valid workspace the profiles folder is not touched at all.
+    static func opencode(_ c: HostConfig = .shared) -> OpenCodeSource? {
+        if c.bool("usage.opencode") == true { return .key }
         guard let ws = c.string("usage.opencode.workspace"), validWorkspace(ws) else { return nil }
         guard let dir = profilesDirectory(c.string("usage.opencode.profiles") ?? defaultProfiles) else { return nil }
-        return OpenCodeSettings(workspace: ws, profiles: dir)
+        return .browser(workspace: ws, profiles: dir)
     }
 
     /// `wrk_` and 6 to 64 letters or digits (ASCII), nothing else.
@@ -68,7 +75,8 @@ enum UsageConfig {
     static func resolved(_ path: String) -> String { URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path }
 }
 
-/// USAGE: the Claude and OpenCode Go meters, opt-in in config.json. The service runs only while the atom is on a showing bar.
+/// USAGE: the Claude and OpenCode Go meters, opt-in in config.json. The service polls only while the atom is on a showing bar; its
+/// readings and when it last asked outlive a hidden bar, so showing the bar again does not ask again.
 public struct UsageAtom: CustomAtom {
     public static let meta = AtomMeta(id: "usage", name: "AI usage", priority: 5, maxWidth: 260)
     public init() {}
@@ -91,6 +99,6 @@ public struct UsageAtom: CustomAtom {
             return nil
         }
         if args.contains("--no-usage") { return nil }
-        return UsageService(env: env).start()
+        return UsageService.shared.start(env: env)
     }
 }

@@ -27,15 +27,15 @@ extension Tty {
     /// A text field: its label in the key column, a chevron that is the accent while the field has the keys, then the value.
     ///
     /// An empty value shows its placeholder in the dimmest text. The caret takes one column of the room, so a full field is cut
-    /// with an ellipsis rather than wrap.
-    public func field(_ label: String, value: String, focused: Bool, placeholder: String? = nil) -> String {
+    /// with an ellipsis rather than wrap. A field that space switches rather than one that takes typing passes `caret: false`.
+    public func field(_ label: String, value: String, focused: Bool, placeholder: String? = nil, caret: Bool = true) -> String {
         let keyWidth = 10
         let room = max(1, contentWidth - 2 - keyWidth - 3)
         var shown = value.isEmpty ? (placeholder ?? "") : value
         if shown.count > room { shown = cut(shown, room) }
         var line = "  " + ink(padding(label, keyWidth), .text4) + " " + ink(pointerMark, focused ? .accent : .text4) + " "
         line += ink(shown, value.isEmpty ? .text4 : .text1, bold: focused && !value.isEmpty)
-        if focused { line += ink(caretMark, .accent) }
+        if focused && caret { line += ink(caretMark, .accent) }
         return line
     }
 

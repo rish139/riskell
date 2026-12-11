@@ -8,8 +8,8 @@ listed in the README's "Data access" table. Compiled extensions run inside it wi
   usage request. The AI usage atom reads only Claude Code's own local session logs (token counts) and makes no network request. Two opt-in
   sources read more, after you say yes: `usage.claudeLimits` reads the Claude Code login token from the login keychain and sends it to
   Anthropic's usage endpoint (unofficial: Anthropic's terms do not allow using that token in other tools, so the account could be
-  restricted); `usage.opencode` reads the opencode.ai session cookie from a browser profile and sends it to opencode.ai. The installer asks
-  before turning either on, and `--yes` never does.
+  restricted); `usage.opencode` reads either OpenCode's own Go API key from its auth.json or, if you choose that source, the opencode.ai
+  session cookie from a browser profile, and sends it to opencode.ai only. The installer asks before turning either on, and `--yes` never does.
 - **Extensions are code you choose.** `risk ext add <name>` shows you who wrote it, the license and the exact commit, says that it will run with
   your rights, and asks before anything is built (`--yes` answers for scripts). A pill's shell commands are shown first. The registry pins every
   listing to one commit, so what you read is what you get, and `risk ext update` shows the change and applies nothing without `--yes`.

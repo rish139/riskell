@@ -4,6 +4,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+### Added
+- OpenCode Go usage can read OpenCode's own Go API key (`usage.opencode: true`, installer `--opencode`) and ask opencode.ai's Go usage
+  endpoint. It is the installer's default source: unlike the browser session, the key does not expire. The browser cookie source stays,
+  for whoever would rather not let riskell read the key.
+
+### Changed
+- The usage atom keeps its readings and when it last asked across a hidden bar: showing the bar again (after a full-screen Space, for one)
+  asks nothing new, so a provider is asked at most every 5 minutes. A reading is dimmed by its age (15 minutes), not by one failed request,
+  and is no longer shown after a day. A 429 is waited out as the service asks. The card says why a source has no fresh reading.
+
 ## [0.4.0] - 2026-11-24
 
 riskell runs on AeroSpace, with dwindle-aerospace as its first extension, and the top bar waits for the menu bar's menus.

@@ -7,7 +7,8 @@ import RiskellKit
 /// USAGE / RATE LIMITS: the Claude windows and the OpenCode Go meters, each one compact list. A window is one row: its code, a bar with a
 /// tick for how far through the window you are (the pace), the exact %, and its reset countdown. One accent for every bar; it turns orange
 /// past 75 % and red past 90 %. Hovering a row names its reset, its pace and, at this speed, when it runs out (OpenCode also its dollars).
-/// A missing reading is an empty bar and "—", never an invented value. The footnote says where each number comes from.
+/// A missing reading is an empty bar and "—", never an invented value. The footnote says where each number comes from and, in the warning
+/// colour, why a provider's last request gave nothing.
 struct UsageCard: View {
     @ObservedObject private var state = UsageState.shared
     @ObservedObject private var config = HostConfig.shared
@@ -30,7 +31,7 @@ struct UsageCard: View {
     struct Shown {
         let claude: Bool
         let limits: Bool
-        let oc: OpenCodeSettings?
+        let oc: OpenCodeSource?
         let fake: Bool
     }
     static func shown() -> Shown {
@@ -66,7 +67,39 @@ struct UsageCard: View {
             if s.limits { lines.append("CLAUDE LIMITS VIA YOUR CLAUDE CODE LOGIN · UNOFFICIAL") }
             else { lines.append(limited ? "LOCAL CLAUDE CODE LOGS · % OF YOUR LIMITS" : "LOCAL LOGS · TOKENS · SET usage.fiveHourTokens FOR A %") }
         }
-        if s.oc != nil { lines.append("OPENCODE VIA YOUR BROWSER SESSION") }
+        switch s.oc {
+        case .key?: lines.append("OPENCODE VIA ITS GO API KEY")
+        case .browser?: lines.append("OPENCODE VIA YOUR BROWSER SESSION")
+        case nil: break
+        }
+        return lines
+    }
+
+    /// One line per provider whose last request gave nothing, saying why and what fixes it.
+    static func problems(_ s: Shown, claude: UsageProblem?, opencode: UsageProblem?) -> [String] {
+        guard !s.fake else { return [] }
+        func time(_ t: Double) -> String {
+            let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "HH:mm"
+            return f.string(from: Date(timeIntervalSince1970: t))
+        }
+        var lines: [String] = []
+        if s.limits, let p = claude {
+            switch p {
+            case .noCredential: lines.append("CLAUDE: NO CLAUDE CODE LOGIN IN THE KEYCHAIN · SIGN IN TO CLAUDE CODE")
+            case .rejected: lines.append("CLAUDE: LOGIN REFUSED · OPEN CLAUDE CODE ONCE TO RENEW IT")
+            case .limited(let until): lines.append("CLAUDE: ASKED TOO OFTEN · NEXT TRY \(time(until))")
+            case .failed: lines.append("CLAUDE: LAST REQUEST FAILED · TRYING AGAIN IN 5 MIN")
+            }
+        }
+        if let oc = s.oc, let p = opencode {
+            let key = oc == .key
+            switch p {
+            case .noCredential: lines.append(key ? "OPENCODE: NO GO KEY · RUN opencode auth login" : "OPENCODE: NO opencode.ai SESSION IN THE BROWSER · SIGN IN")
+            case .rejected: lines.append(key ? "OPENCODE: GO KEY REFUSED · RUN opencode auth login" : "OPENCODE: SESSION EXPIRED · SIGN IN TO opencode.ai AGAIN")
+            case .limited(let until): lines.append("OPENCODE: ASKED TOO OFTEN · NEXT TRY \(time(until))")
+            case .failed: lines.append("OPENCODE: LAST REQUEST FAILED · TRYING AGAIN IN 5 MIN")
+            }
+        }
         return lines
     }
 
@@ -81,8 +114,9 @@ struct UsageCard: View {
             items.append(block(3))
             if o?.ending == true { items.append(16) }
         }
-        let lines = notes(s, limited: c?.limited == true)
-        if !lines.isEmpty { items.append(CGFloat(lines.count) * noteH) }
+        let lines = notes(s, limited: c?.limited == true).count
+            + problems(s, claude: UsageState.shared.claudeProblem, opencode: UsageState.shared.opencodeProblem).count
+        if lines > 0 { items.append(CGFloat(lines) * noteH) }
         if s.oc != nil { items.append(22) }
         return CGSize(width: width, height: 11 + 12 + items.reduce(0, +) + CGFloat(max(0, items.count - 1)) * 10)
     }
@@ -91,6 +125,7 @@ struct UsageCard: View {
         let now = Date().timeIntervalSince1970
         let s = Self.shown()
         let lines = Self.notes(s, limited: state.claude?.limited == true)
+        let warnings = Self.problems(s, claude: state.claudeProblem, opencode: state.opencodeProblem)
         VStack(alignment: .leading, spacing: 10) {
             header(s)
             if s.claude { block("CLAUDE", mark: Brand.claude, rows: claudeRows, hover: $hoverC, now: now) }
@@ -100,7 +135,7 @@ struct UsageCard: View {
                     t("PLAN ENDS " + Self.dayMonth(o.endsAt), 9, Pal.warn, 1.4).frame(height: 16).padding(.leading, 2)
                 }
             }
-            if !lines.isEmpty { note(lines) }
+            if !lines.isEmpty || !warnings.isEmpty { note(lines, warnings) }
             if s.oc != nil { footer(s) }
         }
         .padding(.horizontal, Self.pad).padding(.top, 11).padding(.bottom, 12)
@@ -116,21 +151,29 @@ struct UsageCard: View {
         let times = [s.claude ? c?.fetched : nil, s.oc != nil ? o?.fetched : nil].compactMap { $0 }.filter { $0 > 0 }
         let stale = (s.claude && c?.stale == true) || (s.oc != nil && o?.stale == true)
         let limitsShown = (s.claude && c?.limited == true) || s.oc != nil
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "HH:mm"
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             t("USAGE", 10, Pal.text4, 2.6)
             Text(limitsShown ? "RATE LIMITS" : "TOKENS").font(Pal.font(15, .bold)).foregroundStyle(Pal.text1)
             Spacer()
-            t("UPDATED " + (times.min().map { f.string(from: Date(timeIntervalSince1970: $0)) } ?? "—"), 9, stale ? Pal.warn : Pal.text4, bold: false, 1)
+            t("UPDATED " + (times.min().map(Self.updated) ?? "—"), 9, stale ? Pal.warn : Pal.text4, bold: false, 1)
             Circle().fill(stale ? Pal.warn : Pal.accent).frame(width: 7, height: 7).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
         }.frame(height: 20)
     }
 
-    /// The footnote, one line per source that is on.
-    private func note(_ lines: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                t(line, 9, Pal.text4, bold: false, 0.4)
+    /// When the oldest shown reading was fetched: the time alone today, "YESTERDAY 17:11" or "NOV 28 17:11" before.
+    static func updated(_ t: Double) -> String {
+        let d = Date(timeIntervalSince1970: t), cal = Calendar.current
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = cal.isDateInToday(d) ? "HH:mm" : cal.isDateInYesterday(d) ? "'YESTERDAY' HH:mm" : "MMM d HH:mm"
+        return f.string(from: d).uppercased()
+    }
+
+    /// The footnote: one line per source that is on, then the problems in the warning colour.
+    private func note(_ lines: [String], _ warnings: [String]) -> some View {
+        let all = lines.map { ($0, Pal.text4) } + warnings.map { ($0, Pal.warn) }
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(all.enumerated()), id: \.offset) { _, line in
+                t(line.0, 9, line.1, bold: false, 0.4)
                     .lineLimit(1).minimumScaleFactor(0.7)
                     .frame(height: Self.noteH, alignment: .leading)
             }
@@ -216,7 +259,11 @@ struct UsageCard: View {
         HStack(spacing: 16) {
             Spacer()
             if s.claude { link("CLAUDE USAGE ↗", "https://claude.ai/settings/usage") }
-            if let oc = s.oc { link("OPENCODE GO ↗", "https://opencode.ai/console/\(oc.workspace)/go") }
+            switch s.oc {
+            case .browser(let workspace, _)?: link("OPENCODE GO ↗", "https://opencode.ai/console/\(workspace)/go")
+            case .key?: link("OPENCODE GO ↗", "https://opencode.ai/auth")
+            case nil: EmptyView()
+            }
         }.frame(height: 22).animation(.easeOut(duration: 0.15), value: linkHot)
     }
 

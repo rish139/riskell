@@ -42,17 +42,21 @@ enum Modes {
         // --yes starts every usage source off; only the flags below turn one on. Each opt-in flag is the consent for it.
         app.c.claude = o.claude || o.claudeLimits
         app.c.claudeLimits = o.claudeLimits
-        app.c.opencodeOn = false
+        app.c.opencodeOn = o.opencode
+        app.c.opencodeCookie = false
         if let ws = o.opencodeWorkspace {
-            if Choices.isWorkspaceID(ws) {
+            if o.opencode {
+                problems.append("--opencode and --opencode-workspace: choose one OpenCode source")
+            } else if Choices.isWorkspaceID(ws) {
                 app.c.opencodeOn = true
+                app.c.opencodeCookie = true
                 app.c.workspace = ws
             } else {
                 problems.append("--opencode-workspace wants wrk_ then 6 to 64 letters or digits")
             }
         }
         if let dir = o.opencodeProfiles {
-            if app.c.opencodeOn { app.c.profiles = dir } else { problems.append("--opencode-profiles needs --opencode-workspace") }
+            if app.c.opencodeCookie { app.c.profiles = dir } else { problems.append("--opencode-profiles needs --opencode-workspace") }
         }
         if let s = o.scale {
             if s == "auto" {

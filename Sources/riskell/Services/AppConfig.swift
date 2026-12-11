@@ -3,13 +3,13 @@ import RiskellKit
 
 /// Everything personal lives in ~/.config/riskell/config.json (riskell's own file, `RISKELL_CONFIG` points a second instance at another one);
 /// nothing about a person or an account is in the source. A missing file or a missing key means "off": no weather location means no
-/// weather requests, no workspace id means no OpenCode requests. Every usage source defaults to off.
+/// weather requests, no `usage.opencode` means no OpenCode requests. Every usage source defaults to off.
 /// The file is watched and applied live (see ConfigWatcher). Layout (bars and atoms) is a separate file, see Layout.swift.
 ///
 ///     { "wm": "auto",
 ///       "location": { "name": "Hamburg", "lat": 53.55, "lon": 10.00 },
 ///       "usage": { "claude": true, "claudeLimits": true,
-///                  "opencode": { "workspace": "wrk_…", "profiles": "~/Library/Application Support/zen/Profiles" },
+///                  "opencode": true,      // or { "workspace": "wrk_…", "profiles": "~/Library/Application Support/zen/Profiles" }
 ///                  "fiveHourTokens": 5000000, "sevenDayTokens": 40000000 } }
 struct AppConfig: Codable, Equatable {
     /// The "command" window manager's commands: `state` prints one line of JSON; the actions run with {space} / {window} replaced by numbers.
@@ -22,15 +22,32 @@ struct AppConfig: Codable, Equatable {
         var every: Double?
     }
     struct Location: Codable, Equatable { var name: String?; var lat: Double; var lon: Double }
+    /// OpenCode Go usage, in one of two forms: `true` reads OpenCode's Go API key, an object reads a browser's session cookie instead.
     struct OpenCode: Codable, Equatable {
-        /// The Go workspace id (the `wrk_…` in the console URL). Empty or absent: OpenCode usage is off.
+        /// `true`: the API key in OpenCode's auth.json.
+        var key = false
+        /// The Go workspace id (the `wrk_…` in the console URL). Empty or absent, with no `key`: OpenCode usage is off.
         var workspace: String?
         /// The Firefox-family profiles directory whose newest cookies.sqlite holds the console session.
         var profiles: String?
+
+        private enum CodingKeys: String, CodingKey { case workspace, profiles }
+        init(from decoder: Decoder) throws {
+            if let on = try? decoder.singleValueContainer().decode(Bool.self) { key = on; return }
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            workspace = try c.decodeIfPresent(String.self, forKey: .workspace)
+            profiles = try c.decodeIfPresent(String.self, forKey: .profiles)
+        }
+        func encode(to encoder: Encoder) throws {
+            if key { var c = encoder.singleValueContainer(); try c.encode(true); return }
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(workspace, forKey: .workspace)
+            try c.encodeIfPresent(profiles, forKey: .profiles)
+        }
     }
     /// The usage atom's settings. `claude` turns on the local-logs provider (no credentials, no network). `claudeLimits` (opt-in, only with
     /// `claude`) also reads the real plan limits with the Claude Code login token from the keychain: unofficial. `opencode` (opt-in) reads
-    /// the OpenCode Go console with a browser's session cookie. The two token counts are optional gauge limits.
+    /// OpenCode Go usage with its API key, or with a browser's session cookie. The two token counts are optional gauge limits.
     struct Usage: Codable, Equatable {
         var claude: Bool?
         var claudeLimits: Bool?

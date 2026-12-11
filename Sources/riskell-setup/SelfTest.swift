@@ -232,7 +232,17 @@ enum SelfTest {
         let (limits, _) = answered(["--yes", "--claude-limits"])
         check("--claude-limits implies --claude and turns the limits on", limits.c.claude && limits.c.claudeLimits && !limits.c.opencodeOn)
         let (oc, ocProblems) = answered(["--yes", "--opencode-workspace", "wrk_01KQXAMPLE01", "--opencode-profiles", "/tmp/zen"])
-        check("--opencode-workspace turns OpenCode on with the folder", ocProblems.isEmpty && oc.c.opencodeOn && oc.c.workspace == "wrk_01KQXAMPLE01" && oc.c.profiles == "/tmp/zen" && !oc.c.claudeLimits)
+        check("--opencode-workspace turns OpenCode on with the browser cookie and the folder", ocProblems.isEmpty && oc.c.opencodeOn && oc.c.opencodeCookie
+              && oc.c.workspace == "wrk_01KQXAMPLE01" && oc.c.profiles == "/tmp/zen" && !oc.c.claudeLimits)
+        let (key, keyProblems) = answered(["--yes", "--opencode"])
+        check("--opencode turns OpenCode on with the API key", keyProblems.isEmpty && key.c.opencodeOn && !key.c.opencodeCookie)
+        check("--opencode with --opencode-workspace is reported", !answered(["--yes", "--opencode", "--opencode-workspace", "wrk_01KQXAMPLE01"]).1.isEmpty)
+        let keyUsage = key.plan().owned.first { $0.0 == "usage" }?.1 as? [String: Any]
+        check("the API key source writes opencode: true", keyUsage?["opencode"] as? Bool == true)
+        let cookieUsage = oc.plan().owned.first { $0.0 == "usage" }?.1 as? [String: Any]
+        check("the browser cookie source writes the workspace and the folder",
+              (cookieUsage?["opencode"] as? [String: Any])?["workspace"] as? String == "wrk_01KQXAMPLE01"
+              && (cookieUsage?["opencode"] as? [String: Any])?["profiles"] as? String == "/tmp/zen")
         check("a bad --opencode-workspace is reported", !answered(["--yes", "--opencode-workspace", "wrk_x"]).1.isEmpty)
         check("--opencode-profiles without a workspace is reported", !answered(["--yes", "--opencode-profiles", "/tmp/zen"]).1.isEmpty)
 
@@ -240,7 +250,11 @@ enum SelfTest {
         f.existing = ["usage": ["claude": true, "claudeLimits": true, "fiveHourTokens": 5000000.0,
                                 "opencode": ["workspace": "wrk_01KQXAMPLE01", "profiles": "/tmp/zen"]] as [String: Any]]
         let kept = App(facts: f, paths: home, repo: nil)
-        check("an existing file keeps its consent in the choices", kept.c.claudeLimits && kept.c.opencodeOn)
+        check("an existing file keeps its consent in the choices", kept.c.claudeLimits && kept.c.opencodeOn && kept.c.opencodeCookie)
+        var fk = Facts.fixture
+        fk.existing = ["usage": ["opencode": true] as [String: Any]]
+        let keptKey = App(facts: fk, paths: home, repo: nil)
+        check("an existing opencode: true keeps the API key source", keptKey.c.opencodeOn && !keptKey.c.opencodeCookie)
         Modes.applyAnswers(Options.parse(["--yes"]), to: kept)
         let usage = kept.plan().owned.first { $0.0 == "usage" }?.1 as? [String: Any]
         check("--yes writes no opt-in key, and keeps the token limit", usage?["claude"] == nil && usage?["claudeLimits"] == nil

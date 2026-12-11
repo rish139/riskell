@@ -32,6 +32,8 @@ struct Choices {
     var claude = false
     var claudeLimits = false
     var opencodeOn = false
+    /// OpenCode's source: false reads its Go API key (`usage.opencode: true`), true the browser cookie of a workspace (the object form).
+    var opencodeCookie = false
     var workspace = ""
     var profiles = Choices.defaultProfiles
     var gesturesRiskell = false
@@ -74,10 +76,13 @@ struct Choices {
         if let usage = e["usage"] as? [String: Any] {
             c.claude = (usage["claude"] as? Bool) ?? false
             c.claudeLimits = c.claude && ((usage["claudeLimits"] as? Bool) ?? false)
-            // A workspace already in the file was an explicit choice, so it stays on.
-            if let oc = usage["opencode"] as? [String: Any] {
+            // OpenCode already in the file was an explicit choice, so it stays on, with the source it had.
+            if usage["opencode"] as? Bool == true {
+                c.opencodeOn = true
+            } else if let oc = usage["opencode"] as? [String: Any] {
                 c.workspace = (oc["workspace"] as? String) ?? ""
                 c.opencodeOn = !c.workspace.isEmpty
+                c.opencodeCookie = c.opencodeOn
                 c.profiles = (oc["profiles"] as? String) ?? c.profiles
             }
         }
@@ -206,7 +211,7 @@ final class App {
         case .bars: return 5
         case .theme: return schemeData.count
         case .weather: return weatherRows.count
-        case .usage: return c.opencodeOn ? 5 : 3
+        case .usage: return c.opencodeOn ? (c.opencodeCookie ? 6 : 4) : 3
         case .gestures: return c.gesturesRiskell ? 3 : 2
         case .scale: return 2
         case .review: return (facts.layoutFound ? 1 : 0) + 3
@@ -308,7 +313,7 @@ final class App {
         for key in ["claude", "claudeLimits", "opencode"] { usage.removeValue(forKey: key) }
         if c.claude { usage["claude"] = true }
         if c.claude && c.claudeLimits { usage["claudeLimits"] = true }
-        if c.opencodeOn { usage["opencode"] = ["workspace": c.workspace, "profiles": c.profiles] as [String: Any] }
+        if c.opencodeOn { usage["opencode"] = c.opencodeCookie ? ["workspace": c.workspace, "profiles": c.profiles] as [String: Any] : true }
         let usageValue: Any? = usage.isEmpty ? nil : usage
         owned.append(("usage", usageValue))
         owned.append(("gestures", c.gesturesRiskell ? "riskell" : "system"))
@@ -478,14 +483,14 @@ final class App {
             }
             return
         }
-        // The workspace and profiles fields take typing (rows 3 and 4, when OpenCode is on).
-        if c.opencodeOn, cursor == 3 || cursor == 4 {
+        // The workspace and profiles fields take typing (rows 4 and 5, when OpenCode reads the browser cookie).
+        if c.opencodeOn, c.opencodeCookie, cursor == 4 || cursor == 5 {
             switch k {
             case .char(let s) where !s.isEmpty && s != "\n":
-                if cursor == 3 { c.workspace += s } else { c.profiles += s }
+                if cursor == 4 { c.workspace += s } else { c.profiles += s }
                 return
             case .backspace:
-                if cursor == 3 { if !c.workspace.isEmpty { c.workspace.removeLast() } }
+                if cursor == 4 { if !c.workspace.isEmpty { c.workspace.removeLast() } }
                 else if !c.profiles.isEmpty { c.profiles.removeLast() }
                 return
             default: break
@@ -494,10 +499,10 @@ final class App {
         if moveCursor(k) { return }
         switch k {
         case .enter:
-            if c.opencodeOn {
+            if c.opencodeOn && c.opencodeCookie {
                 let ws = c.workspace.trimmingCharacters(in: .whitespaces)
                 if ws.isEmpty {
-                    notice = "type the workspace id (wrk_...) or turn OpenCode off"
+                    notice = "type the workspace id (wrk_...), or use the API key"
                     noticeIsError = true
                     return
                 }
@@ -531,6 +536,8 @@ final class App {
             if c.claudeLimits { c.claudeLimits = false } else { consent = .limits }
         case 2:
             if c.opencodeOn { c.opencodeOn = false } else { consent = .opencode }
+        case 3:
+            c.opencodeCookie.toggle()
         default: break
         }
     }

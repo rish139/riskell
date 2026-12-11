@@ -2,8 +2,9 @@
 // Copyright 2026 Rishabh Tiwari
 
 import Foundation
+import RiskellKit
 
-/// `riskell --usage-selftest`: the Claude window arithmetic, the log parsing, and the parsing and validation of the two providers, on
+/// `riskell --usage-selftest`: the Claude window arithmetic, the log parsing, and the parsing and validation of the providers and their sources, the HTTP statuses, on
 /// synthetic input only (no file, keychain or network). Returns one case per check; the app draws them.
 public enum UsageSelfTest {
     public static func cases() -> [(name: String, ok: Bool, detail: String?)] {
@@ -120,6 +121,52 @@ public enum UsageSelfTest {
         check("path inside home accepted", UsageConfig.inside("/hm/ab/Library/Application Support/zen", home: "/hm/ab"))
         check("path outside home rejected",
               !UsageConfig.inside("/etc", home: "/hm/ab") && !UsageConfig.inside("/hm/ab2/x", home: "/hm/ab"))
+
+        // 15. the Go API's usage endpoint: three percentages and their resets, no dollars; a missing meter gives no reading
+        let goJSON: [String: Any] = ["usage": [
+            "rolling": ["status": "ok", "percent": 4, "resetsAt": "2027-01-01T03:00:00.000Z"],
+            "weekly": ["status": "ok", "percent": 12.6, "resetsAt": "2027-01-04T00:00:00.000Z"],
+            "monthly": ["status": "ok", "percent": 51, "resetsAt": "2027-01-20T00:00:00.000Z"],
+        ]]
+        let go = OpenCodeUsage.parse(goJSON, now: now)
+        check("opencode key source normal response",
+              go?.roll?.pct == 4 && go?.week?.pct == 13 && go?.month?.pct == 51 && go?.rep == 51 && go?.month?.resets == 1_800_403_200
+              && go?.month?.used == nil && go?.month?.counted == true && go?.fetched == now)
+        check("opencode key source missing meter is nil",
+              OpenCodeUsage.parse(["usage": ["rolling": ["percent": 1], "weekly": ["percent": 2]]], now: now) == nil
+              && OpenCodeUsage.parse(["usage": ["rolling": ["percent": "x"], "weekly": ["percent": 2], "monthly": ["percent": 3]]], now: now) == nil)
+
+        // 16. the Go key: only an `api` entry under opencode-go; auth.json under XDG_DATA_HOME when it is absolute
+        check("opencode auth.json key",
+              OpenCodeKey.key(fromAuthJSON: Data(#"{"opencode-go":{"type":"api","key":"synthetic-key"},"google":{"type":"api","key":"g"}}"#.utf8)) == "synthetic-key"
+              && OpenCodeKey.key(fromAuthJSON: Data(#"{"opencode-go":{"type":"oauth","key":"k"}}"#.utf8)) == nil
+              && OpenCodeKey.key(fromAuthJSON: Data(#"{"opencode-go":{"type":"api","key":""}}"#.utf8)) == nil
+              && OpenCodeKey.key(fromAuthJSON: Data(#"{"google":{"type":"api","key":"g"}}"#.utf8)) == nil)
+        check("opencode auth.json path",
+              OpenCodeKey.authPath(environment: [:], home: "/hm/ab") == "/hm/ab/.local/share/opencode/auth.json"
+              && OpenCodeKey.authPath(environment: ["XDG_DATA_HOME": "/data"], home: "/hm/ab") == "/data/opencode/auth.json"
+              && OpenCodeKey.authPath(environment: ["XDG_DATA_HOME": "rel"], home: "/hm/ab") == "/hm/ab/.local/share/opencode/auth.json")
+
+        // 17. usage.opencode: true is the key; an object with a valid workspace is the browser session; anything else is off
+        let cfg = HostConfig()
+        cfg.update(["usage": ["opencode": true]])
+        let keyOn = UsageConfig.opencode(cfg) == .key
+        cfg.update(["usage": ["opencode": ["workspace": "wrk_abc123", "profiles": NSHomeDirectory()]]])
+        let browserOn = UsageConfig.opencode(cfg) == .browser(workspace: "wrk_abc123", profiles: UsageConfig.resolved(NSHomeDirectory()))
+        cfg.update(["usage": ["opencode": false]])
+        let off1 = UsageConfig.opencode(cfg) == nil
+        cfg.update(["usage": ["opencode": ["workspace": "bad"]]])
+        check("opencode source from config", keyOn && browserOn && off1 && UsageConfig.opencode(cfg) == nil)
+
+        // 18. the statuses: 200 is fine, 401/403 refused, 429 waits as told (at least one poll, at most 6 hours), the rest failed
+        check("http status to problem",
+              UsageProblem.from(status: 200, retryAfter: nil, now: now) == nil
+              && UsageProblem.from(status: 401, retryAfter: nil, now: now) == .rejected && UsageProblem.from(status: 403, retryAfter: nil, now: now) == .rejected
+              && UsageProblem.from(status: 429, retryAfter: 1200, now: now) == .limited(until: now + 1200)
+              && UsageProblem.from(status: 429, retryAfter: 5, now: now) == .limited(until: now + UsageAge.poll)
+              && UsageProblem.from(status: 429, retryAfter: nil, now: now) == .limited(until: now + 3 * UsageAge.poll)
+              && UsageProblem.from(status: 429, retryAfter: 1e9, now: now) == .limited(until: now + 6 * 3600)
+              && UsageProblem.from(status: 500, retryAfter: nil, now: now) == .failed && UsageProblem.from(status: nil, retryAfter: nil, now: now) == .failed)
 
         return results
     }

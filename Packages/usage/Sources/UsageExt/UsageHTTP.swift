@@ -8,9 +8,10 @@ import Foundation
 enum UsageHTTP {
     static let allowedHosts: Set<String> = ["api.anthropic.com", "opencode.ai"]
 
-    /// Calls `done` with the HTTP status and body; the status is nil when the request was refused or failed.
-    static func get(_ req: URLRequest, timeout: TimeInterval, done: @escaping (Int?, Data?) -> Void) {
-        guard let url = req.url, url.scheme == "https", let host = url.host, allowedHosts.contains(host) else { done(nil, nil); return }
+    /// Calls `done` with the HTTP status, the body, and the seconds of a `Retry-After` header (nil without one); the status is nil when the
+    /// request was refused or failed.
+    static func get(_ req: URLRequest, timeout: TimeInterval, done: @escaping (Int?, Data?, Double?) -> Void) {
+        guard let url = req.url, url.scheme == "https", let host = url.host, allowedHosts.contains(host) else { done(nil, nil, nil); return }
         let cfg = URLSessionConfiguration.ephemeral
         cfg.httpCookieStorage = nil
         cfg.httpShouldSetCookies = false
@@ -24,7 +25,9 @@ enum UsageHTTP {
         r.httpShouldHandleCookies = false
         session.dataTask(with: r) { data, resp, _ in
             session.finishTasksAndInvalidate()
-            done((resp as? HTTPURLResponse)?.statusCode, data)
+            let http = resp as? HTTPURLResponse
+            let retry = (http?.value(forHTTPHeaderField: "Retry-After")).flatMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+            done(http?.statusCode, data, retry.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil })
         }.resume()
     }
 }

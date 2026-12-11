@@ -5,9 +5,9 @@
      ○ Claude plan limits  off
        reads the keychain token; unofficial, asks first
   ›  ● OpenCode Go usage  on
-       reads an opencode.ai browser cookie; asks first
-  workspace  › wrk_...................
-  profiles   › ~/Library/Application Support/zen/Profiles
+       reads OpenCode's Go API key or a browser cookie; asks first
+  source     › API key · space: browser cookie
+
 
 
 

@@ -45,9 +45,11 @@
                           login token and asks Anthropic (unofficial,
                           may breach its terms); implies --claude, and
                           this flag is the consent
-    --opencode-workspace  wrk_...: OpenCode Go usage, which reads an
-                          opencode.ai browser cookie; this flag is the
-                          consent
+    --opencode            OpenCode Go usage from its API key in
+                          OpenCode's auth.json; this flag is the consent
+    --opencode-workspace  wrk_...: OpenCode Go usage from an opencode.ai
+                          browser cookie instead of the key; this flag
+                          is the consent
     --opencode-profiles   DIR: the browser profiles folder for OpenCode
                           (default: Zen's)
     --scale               N or auto: a number from 0.5 to 2.0

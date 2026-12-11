@@ -7,7 +7,8 @@ The build, the launch agent and the risk link are skipped (--no-build --no-launc
 Skip, so nothing goes to the network. The test then checks the files written into the scratch HOME, and runs --yes
 --dry-run against the same HOME to check that it prints the plan and writes nothing.
 Then the usage opt-ins, each in its own scratch HOME: a consent panel that a key other than y declines (nothing written), a
-panel that y accepts (both keys written, the OpenCode workspace typed in), and --yes, which leaves both opt-ins off.
+panel that y accepts (both keys written; OpenCode with its API key), a switch to the browser cookie source with the workspace
+typed in, and --yes, which leaves both opt-ins off.
 Standard library only.
 """
 import fcntl
@@ -161,7 +162,7 @@ def usage_scenarios(binary, repo):
         ])
         check("usage: the limits panel opens on space", "Anthropic" in seen["limits panel"])
         check("usage: a key other than y leaves the limits off", "leftoff" in seen["declined limits"])
-        check("usage: the OpenCode panel opens on space", "console" in seen["opencode panel"])
+        check("usage: the OpenCode panel opens on space", "auth.json" in seen["opencode panel"])
         check("usage: a key other than y leaves OpenCode off", "leftoff" in seen["declined opencode"])
         check("usage: the decline flow exits 0", code == 0, "exit code " + str(code))
         usage = read_usage(home)
@@ -169,19 +170,33 @@ def usage_scenarios(binary, repo):
     finally:
         shutil.rmtree(home, ignore_errors=True)
 
-    # 2. y accepts both; the OpenCode workspace is typed into its field.
+    # 2. y accepts both; OpenCode starts on its API key, with no workspace field.
     home = pathlib.Path(tempfile.mkdtemp(prefix="riskell-setup-home-"))
     try:
         code, seen = usage_flow(binary, repo, home, [
             (SPACE, "claude on"), (DOWN, "down"), (SPACE, "limits panel"), (b"y", "accepted limits"),
             (DOWN, "down again"), (SPACE, "opencode panel"), (b"y", "accepted opencode"),
-            (b"wrk_01KQXAMPLE01", "typed workspace"),
         ])
-        check("usage: y accepts OpenCode and shows its workspace field", "workspace" in seen["accepted opencode"])
+        check("usage: y accepts OpenCode with the API key source", "APIkey" in seen["accepted opencode"]
+              and "workspace" not in seen["accepted opencode"])
         check("usage: the accept flow exits 0", code == 0, "exit code " + str(code))
         usage = read_usage(home) or {}
         check("usage: accepted limits are written", usage.get("claudeLimits") is True and usage.get("claude") is True, str(usage))
-        check("usage: the accepted workspace and default folder are written",
+        check("usage: the API key source is written as true", usage.get("opencode") is True, str(usage.get("opencode")))
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+
+    # 2b. Space on the source row switches to the browser cookie; the workspace is typed into its field.
+    home = pathlib.Path(tempfile.mkdtemp(prefix="riskell-setup-home-"))
+    try:
+        code, seen = usage_flow(binary, repo, home, [
+            (SPACE, "claude on"), (DOWN, "down"), (DOWN, "down again"), (SPACE, "opencode panel"), (b"y", "accepted opencode"),
+            (SPACE, "cookie source"), (DOWN, "to workspace"), (b"wrk_01KQXAMPLE01", "typed workspace"),
+        ])
+        check("usage: space on the source row shows the workspace field", "workspace" in seen["cookie source"])
+        check("usage: the cookie flow exits 0", code == 0, "exit code " + str(code))
+        usage = read_usage(home) or {}
+        check("usage: the workspace and default folder are written",
               usage.get("opencode") == {"workspace": "wrk_01KQXAMPLE01", "profiles": default_profiles}, str(usage.get("opencode")))
     finally:
         shutil.rmtree(home, ignore_errors=True)
@@ -211,7 +226,12 @@ def usage_scenarios(binary, repo):
     check("a bad --opencode-workspace is refused with exit 2", bad.returncode == 2, "exit code " + str(bad.returncode))
     helptext = subprocess.run([str(binary), "--help"], capture_output=True, timeout=30, text=True).stdout
     check("--help says what each usage flag does", all(f in helptext for f in
-          ["--claude-limits", "--opencode-workspace", "--opencode-profiles"]))
+          ["--claude-limits", "--opencode ", "--opencode-workspace", "--opencode-profiles"]))
+    key = subprocess.run([str(binary), "--yes", "--opencode", "--dry-run", "--no-build", "--no-launch", "--no-path", "--repo", str(repo)],
+                         env={"HOME": tempfile.mkdtemp(), "PATH": os.environ.get("PATH", "/usr/bin:/bin")},
+                         capture_output=True, timeout=120, text=True)
+    check("--opencode plans the API key source", key.returncode == 0 and re.search(r'"opencode"\s*:\s*true', key.stdout) is not None,
+          key.stdout[-300:])
 
 
 def main():
