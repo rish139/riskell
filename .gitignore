@@ -1,4 +1,6 @@
 .build/
+# a package's own pins only matter when it is built alone; the app is pinned by the root Package.resolved
+Packages/*/Package.resolved
 .claude/
 .DS_Store
 *.png
