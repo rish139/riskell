@@ -8,11 +8,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - OpenCode Go usage can read OpenCode's own Go API key (`usage.opencode: true`, installer `--opencode`) and ask opencode.ai's Go usage
   endpoint. It is the installer's default source: unlike the browser session, the key does not expire. The browser cookie source stays,
   for whoever would rather not let riskell read the key.
+- With AeroSpace, focus-follows-mouse is switched off while a native full-screen Space is up and back on after it
+  (`aerospace.pauseFocusFollowsMouse`, default true). AeroSpace's own looks past a native full-screen window, so a mouse move used to drop
+  you out of full screen. `scripts/aerospace-mouse-watch`, run weekly in CI, reports when AeroSpace fixes it.
 
 ### Changed
 - The usage atom keeps its readings and when it last asked across a hidden bar: showing the bar again (after a full-screen Space, for one)
   asks nothing new, so a provider is asked at most every 5 minutes. A reading is dimmed by its age (15 minutes), not by one failed request,
   and is no longer shown after a day. A 429 is waited out as the service asks. The card says why a source has no fresh reading.
+- On a Space change into, out of or between native full-screen Spaces, riskell asks AeroSpace for the new state only after the 0.8 s
+  animation: a request makes AeroSpace lay out the windows, which could cancel the animation. The Space's kind is read again then, so a
+  full-screen Space taken for a plain one at the start of the animation still hides the bars.
+- On a native full-screen Space nothing of riskell answers the pointer: no card opens from a bar (an open one closes), and the menu-bar edge
+  and picture-in-picture checks stop until you leave it. The bars were already hidden there and took no mouse.
 
 ## [0.4.0] - 2026-11-24
 

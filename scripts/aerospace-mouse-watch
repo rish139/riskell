@@ -1,0 +1,40 @@
+#!/bin/bash
+# Watches AeroSpace upstream for a focus-follows-mouse that leaves native full-screen windows alone (AeroSpace issue 2142). Until one ships,
+# riskell switches focus-follows-mouse off while a native full-screen Space is up (Sources/riskell/Services/AeroMouse.swift); once it ships,
+# set `AeroMouse.fixedIn` to that release and riskell stops doing it there.
+#   scripts/aerospace-mouse-watch       exit 0: nothing new; 1: upstream changed (the lines say what to look at); 2: GitHub did not answer
+# Two signals: the source file that decides which window is under the pointer changed since `known` (on main or in the latest release), or
+# a release since the verified one mentions focus-follows-mouse and full screen in its notes. A change that turns out unrelated: read it,
+# then set `known` to the new hash. GITHUB_TOKEN is used when set (CI); without it the five requests fit GitHub's anonymous limit.
+set -uo pipefail
+repo=nikitabobko/AeroSpace
+file=Sources/AppBundle/mouse/focusFollowsMouse.swift
+known=7e5a968b7e93ac77e188a17e3d37130e183297f2      # the file in v0.22.1-Beta: it searches the floating and tiled windows only
+since=2026-07-16                                    # v0.21.3-Beta, the AeroSpace riskell is verified against
+
+api() {
+  curl -fsSL --max-time 20 -H "Accept: application/vnd.github+json" ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} \
+    "https://api.github.com/repos/$repo/$1"
+}
+field() { python3 -I -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"; }
+
+latest=$(api releases/latest | field tag_name) || { echo "aerospace-mouse-watch: GitHub did not answer"; exit 2; }
+found=0
+for ref in main "$latest"; do
+  sha=$(api "contents/$file?ref=$ref" | field sha) || { echo "aerospace-mouse-watch: GitHub did not answer"; exit 2; }
+  if [ "$sha" != "$known" ]; then
+    echo "$file changed on $ref: https://github.com/$repo/commits/$ref/$file"
+    found=1
+  fi
+done
+notes=$(api "releases?per_page=20" | python3 -I -c '
+import json, sys
+for r in json.load(sys.stdin):
+    body = (r.get("body") or "").lower()
+    if r["published_at"] >= sys.argv[1] and "focus-follows-mouse" in body and "fullscreen" in body.replace("full screen", "fullscreen"):
+        print(r["tag_name"] + ": its notes mention focus-follows-mouse and full screen: " + r["html_url"])
+' "$since") || { echo "aerospace-mouse-watch: GitHub did not answer"; exit 2; }
+if [ -n "$notes" ]; then echo "$notes"; found=1; fi
+if [ $found = 0 ]; then echo "aerospace-mouse-watch: nothing new (latest release $latest)"; exit 0; fi
+echo "If native full-screen windows are now left alone: set AeroMouse.fixedIn to the first release with it. Otherwise set known= to the new hash."
+exit 1

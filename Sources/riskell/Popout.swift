@@ -24,6 +24,8 @@ final class Popout: ObservableObject {
     private var anchor = CGRect.zero
     private var island = CGRect.zero        // the whole island the atom is in (screen), for the chat card's neck
     private var hold = CGRect.zero          // extra screen area that still counts as "on the atom" (the floated rail)
+    /// True while a native full-screen Space is up: no card opens, so the pointer belongs to the full-screen app alone.
+    var suppressed = false { didSet { if suppressed { close() } } }
     /// A drag in progress keeps the card out whatever the pointer does.
     var holdOpen = false { didSet { if oldValue && !holdOpen { scheduleClose() } } }
     private var atomHot = false, cardHot = false
@@ -34,7 +36,7 @@ final class Popout: ObservableObject {
     // MARK: atom side
 
     func hover(_ id: String, anchor a: CGRect, edge e: PopEdge, island isl: CGRect? = nil) {
-        if Config.shared.editing { return }      // no cards while the layout is being edited (on any bar)
+        if Config.shared.editing || suppressed { return }      // no cards while the layout is being edited (on any bar), or on a full-screen Space
         atomHot = true; closeWork?.cancel()
         if card == id && open { return }
         if card != id { stage = 1 }

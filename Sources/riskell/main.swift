@@ -134,7 +134,10 @@ Needs.register("sys", start: sys.start, stop: sys.stop)      // the battery, the
 Needs.begin()
 if tracing { Sky.trace(1300...1460) { t in tlog("SkyLight event \(t)") } }
 
-func shutdown() { nowPlaying.stop(); wm.stop(); events.stop(); Extensions.stopAll() }
+func shutdown() {
+    nowPlaying.stop(); wm.stop(); events.stop(); Extensions.stopAll()
+    if spaceWatch.switchesMouse { AeroMouse.restore() }      // never leave focus-follows-mouse paused behind
+}
 
 if args.contains("--dump") {
     DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
@@ -304,6 +307,7 @@ func menuBarAutoHides() -> Bool {
     return CFPreferencesCopyValue("_HIHideMenuBar" as CFString, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? Bool ?? false
 }
 func menuEdge(_ e: NSEvent?) {
+    guard !inFullscreen else { return }      // the bars are hidden there: the pointer is the full-screen app's alone
     passStripPointer()
     let p = NSEvent.mouseLocation, y = p.y, d = Display.current, stripe = max(d.menuBar, d.notchH)
     let here = p.x >= f.minX && p.x < f.maxX      // only the bars' own display has the menu bar the bars sit under
@@ -359,10 +363,10 @@ var pipOver = Set<NSPanel>()
 /// 0.3 s for 2 s and for as long as a PiP window exists (to follow it as it is dragged), and otherwise only every 5 s as a safety net.
 var pipWork: DispatchWorkItem?
 var pipBurstUntil = Date.distantPast
-func pipKick() { pipBurstUntil = Date().addingTimeInterval(2); pipSchedule(after: 0.05) }
+func pipKick() { guard !inFullscreen else { return }; pipBurstUntil = Date().addingTimeInterval(2); pipSchedule(after: 0.05) }
 func pipSchedule(after d: TimeInterval) {
     pipWork?.cancel()
-    let w = DispatchWorkItem { let found = pipScan(); pipSchedule(after: found || Date() < pipBurstUntil ? 0.3 : 5) }
+    let w = DispatchWorkItem { let found = !inFullscreen && pipScan(); pipSchedule(after: found || Date() < pipBurstUntil ? 0.3 : 5) }
     pipWork = w
     DispatchQueue.main.asyncAfter(deadline: .now() + d, execute: w)
 }
@@ -486,15 +490,21 @@ events.commands["overview-snap"] = {      // debug: the overview's own view to ~
     }
 }
 spaceWatch.onFullscreen = { fs in
+    let was = inFullscreen
     inFullscreen = fs
+    // On a full-screen Space nothing of riskell answers the pointer: the bars are hidden and take no mouse, no card opens (an open one
+    // closes), and the menu-bar edge and PiP checks stop. A top bar held down for a menu is let go, so it is in place on the way back.
+    Popout.shared.suppressed = fs
+    if fs { menuHold?.cancel(); menuHold = nil; menuOut = false; Config.shared.menuDrop = 0 }
     for (k, w) in [(BarKey.left, left), (.right, right), (.top, top), (.bottom, bottom)] {
         let show = !fs && Config.shared.on(k)
         NSAnimationContext.runAnimationGroup { $0.duration = 0.12; w.animator().alphaValue = show ? 1 : 0 }
         w.ignoresMouseEvents = !show
         BarActivity.shared.update(k, shown: show)
     }
-    tlog("fullscreen space: \(fs)")
+    if fs != was { print("fullscreen space: \(fs)"); fflush(stdout) }
 }
+spaceWatch.switchesMouse = writeGaps && wm.name == "aerospace"      // a second instance never writes aerospace.toml
 spaceWatch.start()
 func snap(_ v: NSView, _ name: String, _ dir: String) {
     guard let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }

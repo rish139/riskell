@@ -101,6 +101,23 @@ first, before riskell touched anything), `settings.toml.bak-sens8` (sensitivity 
 AeroSpace measures gaps from the visible frame, which starts below the notch strip. So the top value written to the file is riskell's top gap
 minus the menu bar or notch inset: with riskell's top gap at 56 and a 48 pt strip, the file gets 8.
 
+### AeroSpace, focus-follows-mouse on a native full-screen Space (`aerospace.pauseFocusFollowsMouse`)
+
+AeroSpace's focus-follows-mouse looks for the window under the pointer only among the floating and tiled windows of the monitor's
+workspace. A native full-screen window is in neither, so the first mouse move focuses the window behind it and macOS leaves the full-screen
+Space (AeroSpace issue 2142; still so in 0.22.1-Beta). While `aerospace.pauseFocusFollowsMouse` is true (the default) and the file has
+`focus-follows-mouse.enabled = true`, riskell switches that line to `false`, with a `# riskell: …` comment after it, once the animation
+into a full-screen Space is over, and back to `true` when you leave it or riskell quits. Each switch is one `reload-config --no-gui`. The
+comment is the only record, so a riskell that crashed puts the line back at its next launch. A `false` you wrote yourself is never touched.
+
+Every request riskell sends AeroSpace makes it lay out the windows, so riskell sends none during that animation either: the refresh after
+a Space change into, out of or between full-screen Spaces waits 0.8 s (`SpaceWatch.transition`). The bars hide at once, and the Space's kind is
+read again when the wait is over. On a full-screen Space nothing of riskell answers the pointer: the bars take no mouse, no card opens, and
+the menu-bar edge and picture-in-picture checks are off.
+
+`scripts/aerospace-mouse-watch` (run weekly by `.github/workflows/aerospace-watch.yml`, which opens an issue when it reports) watches
+AeroSpace for a fix. When a release has one, set `AeroMouse.fixedIn` to it, and riskell stops switching the line on that version and later.
+
 `aerospace list-windows --json` only includes the workspace and the process id when `--format` asks for them; riskell passes both. The
 `window-id` equals the window server's CGWindowID.
 

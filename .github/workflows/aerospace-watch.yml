@@ -1,0 +1,35 @@
+name: AeroSpace watch
+
+# Once a week, scripts/aerospace-mouse-watch asks whether AeroSpace's focus-follows-mouse now leaves native full-screen windows alone.
+# When upstream changed, one issue is opened (and not again while it is open) so riskell's pause (AeroMouse.fixedIn) can be retired.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Ask upstream
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          report=$(scripts/aerospace-mouse-watch)
+          code=$?
+          echo "$report"
+          [ $code = 2 ] && exit 1
+          [ $code = 0 ] && exit 0
+          title="AeroSpace: focus-follows-mouse and native full screen changed upstream"
+          open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq length)
+          [ "$open" != 0 ] && { echo "an issue is already open"; exit 0; }
+          gh issue create --title "$title" --body "$(printf '%s\n\n%s\n' "scripts/aerospace-mouse-watch reported:" "$report")"

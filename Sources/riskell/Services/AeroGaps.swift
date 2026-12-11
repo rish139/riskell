@@ -32,7 +32,7 @@ enum AeroGaps {
     }
 
     /// The one config file AeroSpace reads; nil (logged) when there is none or both exist.
-    private static func file() -> String? {
+    static func file() -> String? {
         let fm = FileManager.default
         let a = NSHomeDirectory() + "/.config/aerospace/aerospace.toml", b = NSHomeDirectory() + "/.aerospace.toml"
         switch (fm.fileExists(atPath: a), fm.fileExists(atPath: b)) {
@@ -75,10 +75,10 @@ enum AeroGaps {
         reload()
     }
 
-    /// One reload per change, off the main thread.
-    private static func reload() {
+    /// One reload per change, off the main thread; `wait` runs it here and returns when it is done (at quit).
+    static func reload(wait: Bool = false) {
         guard let bin = AeroSpace.candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else { return }
-        DispatchQueue.global(qos: .utility).async {
+        let run = {
             let p = Process()
             p.executableURL = URL(fileURLWithPath: bin)
             p.arguments = ["reload-config", "--no-gui"]
@@ -86,6 +86,7 @@ enum AeroGaps {
             p.standardError = FileHandle.nullDevice
             do { try p.run(); p.waitUntilExit() } catch { log("reload-config failed: \(error.localizedDescription)") }
         }
+        if wait { run() } else { DispatchQueue.global(qos: .utility).async(execute: run) }
     }
 
     /// One line per gaps.outer value in the file that is not what riskell needs, e.g. "AeroSpace gaps.outer.top is 56, riskell needs 8".
