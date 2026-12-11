@@ -11,6 +11,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - With AeroSpace, focus-follows-mouse is switched off while a native full-screen Space is up and back on after it
   (`aerospace.pauseFocusFollowsMouse`, default true). AeroSpace's own looks past a native full-screen window, so a mouse move used to drop
   you out of full screen. `scripts/aerospace-mouse-watch`, run weekly in CI, reports when AeroSpace fixes it.
+- `Packages/panchang`: the Hindu panchang for the location in config.json, computed on the Mac from the Sun's and the Moon's positions
+  (no network, no files). The tithi now on the bar; a card with the limbs, the Sun and the Moon, the muhurtas and the next Ashtami and
+  festival, which grows into the month. Not in the shipped set: install it with `risk ext add Packages/panchang`.
 
 ### Changed
 - The usage atom keeps its readings and when it last asked across a hidden bar: showing the bar again (after a full-screen Space, for one)

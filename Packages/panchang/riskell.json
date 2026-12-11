@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/rish139/riskell/main/schemas/riskell-extension.schema.json",
+  "id": "panchang",
+  "kind": "atom",
+  "name": "Panchang",
+  "version": "1.0.0",
+  "kit": "^0.6",
+  "license": "FSL-1.1-MIT",
+  "summary": "The Hindu panchang for the location in config.json, computed offline: the tithi on the bar, the day and month with festivals in a card.",
+  "module": "PanchangExt",
+  "entry": "PanchangPackage",
+  "atoms": ["panchang"]
+}
